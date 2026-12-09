@@ -25,25 +25,25 @@
             console.log("Canvasの横幅:", canvas.width);
             console.log("Canvasの高さ:", canvas.height);
 
-            
+                       
             const synth = new Tone.PolySynth(Tone.FMSynth, {
                 harmonicity: 3,
-                modulationIndex: 5,
+                modulationIndex: 2,
                 envelope: {
-                    attack: 0.002,
-                    decay: 0.8,
-                    sustain: 0,
-                    release: 1.2
+                    attack: 0.001,
+                    decay: 0.18,
+                    sustain: 0.25,
+                    release: 0.08
                 },
                 modulationEnvelope: {
-                    attack: 0.002,
-                    decay: 0.3,
+                    attack: 0.001,
+                    decay: 0.12,
                     sustain: 0,
-                    release: 0.4
+                    release: 0.1
                 }
             }).toDestination();
 
-            synth.volume.value = -15;
+            synth.volume.value = -16;
 
             let audioReady = false;
 
@@ -80,7 +80,7 @@
 
                 let simulationTime = 7 * 60 + 8;
 
-                const simulationSpeed = 2.5;
+                const simulationSpeed = 2;
                 let previousTime = null;
                 const playedArrivals = new Set();
 
@@ -217,7 +217,7 @@
                     return null;
                 };
                              
-                const melody2 = [
+                const melody1 = [
                     // 1小節目
                     "C5", "D5", "E5",
                     "E5", "F5", "G5",
@@ -229,7 +229,7 @@
                     "B5", "C6"
                 ];
 
-                const melody1 = [
+                const melody2 = [
                     ["F5", "C6"],
                     ["F5", "C6"], // ファ・高いド
                     "A5","A5",         // ラ
@@ -237,13 +237,13 @@
                     "E5","E5"         // ミ
                     ["G4", "D5"], ["G4", "D5"],// 低いソ・レ
                     "C5","C5",    
-                    "C5", "C5"      // ド
+                    "C5" //"C5"      // ド
                 ];
               
                 const melodies = [melody1, melody2];
 
-                // 現在使用しているメロディ（1: 1番線、0: 2番線）
-                let currentMelodyIndex = 0;
+                // 現在使用しているメロディ（0: 1番線、1: 2番線）
+                let currentMelodyIndex = 1;
 
                 // メロディ内の次に鳴らす音
                 let melodyIndex = 0;
@@ -323,7 +323,8 @@
                     );
 
                     // 音を再生
-                    synth.triggerAttackRelease(note, 0.22, playTime);
+                    const noteDuration = currentMelodyIndex === 1 ? 0.4 : 0.22;
+                    synth.triggerAttackRelease(note, noteDuration, playTime);
 
                     lastScheduledNoteTime = playTime;
 
