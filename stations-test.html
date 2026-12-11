@@ -8,23 +8,25 @@
                 margin: 0;
                 background: #050505;
             }
-            canvas{
+            canvas {
                 display: block;
                 background: #050505;
+
+                max-width: 100vw;
+                max-height: 100vh;
+
+                width: auto;
+                height: auto;
             }
         </style>
         <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
     </head>
     <body>
-        <canvas id="mainCanvas" width="800" height="600"></canvas>
+        <canvas id="mainCanvas" width="1000" height="600"></canvas>
 
         <script>
             const canvas = document.getElementById("mainCanvas");
             const ctx = canvas.getContext("2d");
-
-            console.log("Canvasの横幅:", canvas.width);
-            console.log("Canvasの高さ:", canvas.height);
-
                        
             const synth = new Tone.PolySynth(Tone.FMSynth, {
                 harmonicity: 3,
@@ -58,9 +60,6 @@
             const drawStations = async() =>{
                 const response = await fetch("./stations.json");
                 const data = await response.json();
-                const trainResponse = await fetch("./train-position.json");
-                const trainPosition = await trainResponse.json();
-                console.log("列車位置:", trainPosition);
 
                 const timetableResponse = await fetch("./trains.json");
                 const trainsData = await timetableResponse.json();
@@ -70,9 +69,6 @@
                         train["odpt:calendar"] === "odpt.Calendar:SaturdayHoliday"
                 );
 
-                console.log("土休日の列車数:", scheduledTrains.length);
-
-
                 const timeToMinutes = (time) => {
                     const [hour, minute] = time.split(":").map(Number);
                     return hour * 60 + minute;
@@ -80,10 +76,11 @@
 
                 let simulationTime = 7 * 60 + 8;
 
-                const simulationSpeed = 1.0;
+                const simulationSpeed = 1;
                 let previousTime = null;
                 const playedArrivals = new Set();
                 const arrivalEffects = [];
+                const recentArrivals = [];
 
                 const stations = data.filter(station =>
                     typeof station["geo:lat"] === "number" &&
@@ -169,12 +166,18 @@
                         const endTime =
                             next["odpt:arrivalTime"] ?? next["odpt:departureTime"];
 
+                        if (!startTime || !endTime) {
+                            continue;
+                        }
+
                         const start = timeToMinutes(startTime);
                         const end = timeToMinutes(endTime);
 
                         const arrivalTime = next["odpt:arrivalTime"];
+
                         const departureTime = next["odpt:departureTime"];
 
+                        // 駅に停車している場合
                         if (arrivalTime && departureTime) {
                             const arrival = timeToMinutes(arrivalTime);
                             const departure = timeToMinutes(departureTime);
@@ -192,7 +195,8 @@
                             }
                         }
 
-                        if (start <= simulationTime && simulationTime < end) {           
+                        // 駅間を走行している場合
+                        if (start <= simulationTime && simulationTime < end) {
                             const startId = current["odpt:departureStation"];
                             const endId =
                                 next["odpt:arrivalStation"] ?? next["odpt:departureStation"];
@@ -211,16 +215,20 @@
 
                             const progress = (simulationTime - start) / (end - start);
 
-                            return getPositionAlongRoute(startIndex, endIndex, progress);
+                            return getPositionAlongRoute(
+                                startIndex,
+                                endIndex,
+                                progress
+                            );
                         }
                     }
 
                     return null;
                 };
-                             
+                          
                 const melody1 = [
                     // 1小節目
-                    "C5", "D5", "E5",
+                    "C5", "D5", //"E5",
                     "E5", "F5", "G5",
 
                     // 2小節目
@@ -232,12 +240,12 @@
 
                 const melody2 = [
                     ["F5", "C6"],
-                    ["F5", "C6"], // ファ・高いド
-                    "A5","A5",         // ラ
-                    "F5","F5",         // ファ
-                    "E5","E5",         // ミ
-                    ["G4", "D5"], ["G4", "D5"],// 低いソ・レ
-                    "C5","C5",    
+                    //["F5", "C6"], // ファ・高いド
+                    "A5",//"A5",         // ラ
+                    "F5",//"F5",         // ファ
+                    "E5",//"E5",         // ミ
+                    ["G4", "D5"], //["G4", "D5"],// 低いソ・レ
+                    "C5",//"C5",    
                     "C5" //"C5"      // ド
                 ];
               
@@ -248,6 +256,8 @@
 
                 // メロディ内の次に鳴らす音
                 let melodyIndex = 0;
+                let displayedMelodyIndex = null;
+                let displayedNoteIndex = 0;
 
                 const drawClock = () => {
                     const hour = Math.floor(simulationTime / 60);
@@ -296,6 +306,142 @@
                     ctx.restore();
                 };
 
+                
+                const drawDashboard = (activeTrainCount) => {
+                    const width = 300;
+                    const x = canvas.width - width - 20;
+
+                    const y1 = 320;
+                    const y2 = 440;
+
+                    ctx.save();
+
+                    // 描画設定を初期化
+                    ctx.globalAlpha = 1;
+                    ctx.globalCompositeOperation = "source-over";
+                    ctx.shadowBlur = 0;
+                    ctx.textAlign = "left";
+
+                    // 共通パネル
+                    const drawPanel = (y, height) => {
+                        ctx.fillStyle = "#08182a";
+                        ctx.strokeStyle = "#38bdf8";
+                        ctx.lineWidth = 1.2;
+
+                        ctx.beginPath();
+                        ctx.roundRect(x, y, width, height, 12);
+                        ctx.fill();
+                        ctx.stroke();
+                    };
+
+                    // ===== NOW PLAYING =====
+                    drawPanel(y1, 110);
+
+                    ctx.fillStyle = "#7dd3fc";
+                    ctx.font = "bold 14px sans-serif";
+                    ctx.fillText("NOW PLAYING", x + 18, y1 + 28);
+
+                    if (displayedMelodyIndex !== null) {
+                        const melody = melodies[displayedMelodyIndex];
+                        const number = displayedMelodyIndex + 1;
+
+                        // 番線表示
+                        ctx.fillStyle = "#ffffff";
+                        ctx.font = "16px sans-serif";
+                        ctx.fillText(
+                            `${number}番線メロディ`,
+                            x + 18,
+                            y1 + 60
+                        );
+
+                        // 音数
+                        ctx.font = "13px sans-serif";
+                        ctx.textAlign = "right";
+                        ctx.fillText(
+                            `${displayedNoteIndex} / ${melody.length}`,
+                            x + width - 18,
+                            y1 + 60
+                        );
+
+                        ctx.textAlign = "left";
+
+                        // 進行バー
+                        const progress =
+                            displayedNoteIndex / melody.length;
+
+                        ctx.fillStyle = "#334155";
+                        ctx.fillRect(x + 18, y1 + 83, width - 36, 6);
+
+                        ctx.fillStyle = "#38bdf8";
+                        ctx.fillRect(
+                            x + 18,
+                            y1 + 83,
+                            (width - 36) * progress,
+                            6
+                        );
+                    } else {
+                        ctx.fillStyle = "#94a3b8";
+                        ctx.font = "14px sans-serif";
+                        ctx.fillText("音声待機中", x + 18, y1 + 60);
+                    }
+
+                    // ===== TRAIN ACTIVITY =====
+                    drawPanel(y2, 150);
+
+                    ctx.fillStyle = "#7dd3fc";
+                    ctx.font = "bold 14px sans-serif";
+                    ctx.fillText("TRAIN ACTIVITY", x + 18, y2 + 28);
+
+                    // 運行中の列車数
+                    ctx.fillStyle = "#ffffff";
+                    ctx.font = "15px sans-serif";
+                    ctx.fillText("運行中の列車", x + 18, y2 + 60);
+
+                    ctx.font = "bold 23px sans-serif";
+                    ctx.textAlign = "right";
+                    ctx.fillText(
+                        `${activeTrainCount} 本`,
+                        x + width - 18,
+                        y2 + 60
+                    );
+
+                    ctx.textAlign = "left";
+
+                    // 区切り線
+                    ctx.strokeStyle = "#334155";
+                    ctx.lineWidth = 1;
+                    ctx.beginPath();
+                    ctx.moveTo(x + 18, y2 + 75);
+                    ctx.lineTo(x + width - 18, y2 + 75);
+                    ctx.stroke();
+
+                    // 直近の到着履歴
+                    ctx.fillStyle = "#94a3b8";
+                    ctx.font = "11px sans-serif";
+                    ctx.fillText("RECENT ARRIVALS", x + 18, y2 + 90);
+
+                    recentArrivals.forEach((arrival, index) => {
+                        const rowY = y2 + 108 + index * 17;
+
+                        // 種別カラー
+                        ctx.fillStyle = arrival.color;
+                        ctx.beginPath();
+                        ctx.arc(x + 22, rowY - 4, 4, 0, Math.PI * 2);
+                        ctx.fill();
+
+                        // 到着情報
+                        ctx.fillStyle = "#ffffff";
+                        ctx.font = "11px sans-serif";
+
+                        const text =
+                            `${arrival.time}  ${arrival.station}  ${arrival.type}`;
+
+                        ctx.fillText(text, x + 34, rowY, width - 50);
+                    });
+
+                    ctx.restore();
+                };
+
 
                 const drawArrivalEffects = (timestamp) => {
                     const duration = 1000; // 1秒間表示する
@@ -314,7 +460,7 @@
                         }
 
                         // 時間とともに光を広げて薄くする
-                        const radius = 8 + progress * 55;
+                        const radius = 8 + progress * 32;
                         const alpha = 1 - progress;
 
                         ctx.save();
@@ -360,7 +506,7 @@
                         ctx.arc(
                             effect.x,
                             effect.y,
-                            5 + progress * 45,
+                            5 + progress * 28,
                             0,
                             Math.PI * 2
                         );
@@ -377,13 +523,15 @@
                 const noteInterval = 0.18;
 
                 // 番線を切り替えるときの間隔
-                const melodySwitchGap = 1.5;
+                const melodySwitchGap = 1.0;
 
                 const playArrivalSound = () => {
                     if (!audioReady) return;
 
                     // 現在のメロディを取得
                     const currentMelody = melodies[currentMelodyIndex];
+                    displayedMelodyIndex = currentMelodyIndex;
+                    displayedNoteIndex = melodyIndex + 1;
 
                     // 次に鳴らす音
                     const note = currentMelody[melodyIndex];
@@ -398,7 +546,7 @@
                     );
 
                     // 音を再生
-                    const noteDuration = currentMelodyIndex === 1 ? 0.5 : 0.5;
+                    const noteDuration = currentMelodyIndex === 1 ? 1.0 : 1.0;
                     synth.triggerAttackRelease(note, noteDuration, playTime);
 
                     lastScheduledNoteTime = playTime;
@@ -420,55 +568,99 @@
                     }
                 };
 
+                
                 const checkTrainArrivals = (previousSimulationTime, timestamp) => {
+                    const soundEventMinutes = new Set();
                     scheduledTrains.forEach(train => {
                         const timetable = train["odpt:trainTimetableObject"];
 
                         timetable.forEach((stop, index) => {
-                            const arrivalTime = stop["odpt:arrivalTime"];
 
-                            if (!arrivalTime) {
-                                return;
-                            }
+                            // 到着時刻がなければ発車時刻を使用
+                            const eventTime =
+                                stop["odpt:arrivalTime"] ??
+                                stop["odpt:departureTime"];
 
-                            const arrival = timeToMinutes(arrivalTime);
+                            if (!eventTime) return;
 
-                            const eventId =
-                                `${train["owl:sameAs"]}-${index}`;
-                          
+                            const eventMinutes = timeToMinutes(eventTime);
+                            const eventId = `${train["owl:sameAs"]}-${index}`;
+
+                            // 指定時刻を通過したときだけ実行
                             if (
-                                previousSimulationTime < arrival &&
-                                simulationTime >= arrival &&
+                                previousSimulationTime < eventMinutes &&
+                                simulationTime >= eventMinutes &&
                                 !playedArrivals.has(eventId)
                             ) {
                                 playedArrivals.add(eventId);
 
-                                // 到着した駅のIDを取得
-                                const stationId = stop["odpt:arrivalStation"];
+                                // 駅を取得
+                                const stationId =
+                                    stop["odpt:arrivalStation"] ??
+                                    stop["odpt:departureStation"];
 
-                                // 対応する駅を検索
                                 const station = stations.find(
-                                    station => station["owl:sameAs"] === stationId
+                                    s => s["owl:sameAs"] === stationId
                                 );
 
-                                // エフェクトを追加
-                                if (station) {
-                                    const { x, y } = toCanvasPosition(station);
+                                if (!station) return;
 
-                                    arrivalEffects.push({
-                                        x: x,
-                                        y: y,
-                                        startTime: timestamp,
-                                        color: getTrainColor(train)
-                                    });
+                                const color = getTrainColor(train);
+                                const { x, y } = toCanvasPosition(station);
+
+                                // 光のエフェクト
+                                arrivalEffects.push({
+                                    x: x,
+                                    y: y,
+                                    startTime: timestamp,
+                                    color: color
+                                });
+
+                                // 列車種別
+                                const type = train["odpt:trainType"] ?? "";
+                                let typeName = "列車";
+
+                                if (type.endsWith(".Local")) {
+                                    typeName = "普通";
+                                } else if (type.endsWith(".SemiRapid")) {
+                                    typeName = "区間快速";
+                                } else if (type.endsWith(".Rapid")) {
+                                    typeName = "快速";
+                                } else if (type.endsWith(".CommuterRapid")) {
+                                    typeName = "通勤快速";
                                 }
 
-                                // 従来の到着音
-                                playArrivalSound();
+                                // 到着履歴
+                                recentArrivals.push({
+                                    time: eventTime,
+                                    station: station["dc:title"],
+                                    type: typeName,
+                                    color: color
+                                });
+
+                                recentArrivals.sort(
+                                    (a, b) =>
+                                        timeToMinutes(b.time) -
+                                        timeToMinutes(a.time)
+                                );
+
+                                recentArrivals.length =
+                                    Math.min(recentArrivals.length, 3);
+
+
+                                // この時刻に音を鳴らすことを記録
+                                soundEventMinutes.add(eventMinutes);
                             }
                         });
                     });
+                    // 同じ時刻に複数の列車が到着しても1音だけ鳴らす
+                    [...soundEventMinutes]
+                        .sort((a, b) => a - b)
+                        .forEach(() => {
+                            playArrivalSound();
+                        });
                 };
+
 
                 const drawRoute = () =>{
                     //路線の描画
@@ -516,15 +708,19 @@
 
                     return "#ffffff";
                 };
-
+  
                 const drawScheduledTrains = () => {
+                    let activeTrainCount = 0;
+
                     scheduledTrains.forEach(train => {
                         const position = getScheduledTrainPosition(train);
 
-                        // 運行時間外の列車は描画しない
                         if (!position) {
                             return;
                         }
+
+                        // 運行中の列車をカウント
+                        activeTrainCount++;
 
                         ctx.save();
 
@@ -532,12 +728,15 @@
                         const color = getTrainColor(train);
                         ctx.shadowColor = color;
                         ctx.fillStyle = color;
+
                         ctx.beginPath();
                         ctx.arc(position.x, position.y, 6, 0, Math.PI * 2);
                         ctx.fill();
 
                         ctx.restore();
                     });
+
+                    return activeTrainCount;
                 };
 
             const animate = (timestamp) => {
@@ -548,7 +747,6 @@
                 }
 
                 previousTime = timestamp;
-                console.log("シミュレーション時刻:", simulationTime.toFixed(2));
 
                 // 列車の到着を判定
                 checkTrainArrivals(previousSimulationTime, timestamp);
@@ -564,9 +762,10 @@
                 drawArrivalEffects(timestamp);
 
                 // 列車・時計・凡例
-                drawScheduledTrains();
+                const activeTrainCount = drawScheduledTrains();
                 drawClock();
                 drawLegend();
+                drawDashboard(activeTrainCount);
 
                 requestAnimationFrame(animate);
             };
