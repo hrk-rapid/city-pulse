@@ -22,40 +22,39 @@
         <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
     </head>
     <body>
-        <canvas id="mainCanvas" width="1000" height="600"></canvas>
+        <canvas id="mainCanvas" width="1250" height="600"></canvas>
 
         <script>
             const canvas = document.getElementById("mainCanvas");
             const ctx = canvas.getContext("2d");
                        
-            const synth = new Tone.PolySynth(Tone.FMSynth, {
-                harmonicity: 3,
-                modulationIndex: 2,
-                envelope: {
-                    attack: 0.001,
-                    decay: 0.18,
-                    sustain: 0.25,
-                    release: 0.08
-                },
-                modulationEnvelope: {
-                    attack: 0.001,
-                    decay: 0.12,
-                    sustain: 0,
-                    release: 0.1
-                }
-            }).toDestination();
+            
+            const createSynth = () => {
+                const newSynth = new Tone.PolySynth(Tone.FMSynth, {
+                    harmonicity: 3,
+                    modulationIndex: 2,
+                    envelope: {
+                        attack: 0.001,
+                        decay: 0.18,
+                        sustain: 0.25,
+                        release: 0.08
+                    },
+                    modulationEnvelope: {
+                        attack: 0.001,
+                        decay: 0.12,
+                        sustain: 0,
+                        release: 0.1
+                    }
+                }).toDestination();
 
-            synth.volume.value = -16;
+                newSynth.volume.value = -16;
+
+                return newSynth;
+            };
+
+            let synth = createSynth();
 
             let audioReady = false;
-
-            document.addEventListener("click", async () => {
-                if (!audioReady) {
-                    await Tone.start();
-                    audioReady = true;
-                    console.log("音声再生の準備可能");
-                }
-            }); 
 
             const drawStations = async() =>{
                 const response = await fetch("./stations.json");
@@ -71,10 +70,33 @@
 
                 const timeToMinutes = (time) => {
                     const [hour, minute] = time.split(":").map(Number);
-                    return hour * 60 + minute;
+
+                    // 深夜0〜3時は前日の運行の続きとして扱う
+                    const adjustedHour = hour < 4 ? hour + 24 : hour;
+
+                    return adjustedHour * 60 + minute;
                 };
 
-                let simulationTime = 7 * 60 + 8;
+                // 時刻表に登録されたすべての時刻を取得
+                const allEventTimes = scheduledTrains.flatMap(train =>
+                    train["odpt:trainTimetableObject"].flatMap(stop =>
+                        [
+                            stop["odpt:arrivalTime"],
+                            stop["odpt:departureTime"]
+                        ]
+                        .filter(Boolean)
+                        .map(timeToMinutes)
+                    )
+                );
+
+                // 始発から終電までの範囲
+                const simulationStart = Math.min(...allEventTimes);
+                const simulationEnd = Math.max(...allEventTimes) + 1;
+
+                // 始発時刻から開始
+                let simulationTime = simulationStart;
+                //let simulationTime = 23 * 60 + 55;
+
 
                 const simulationSpeed = 1;
                 let previousTime = null;
@@ -100,7 +122,8 @@
                     const latitude = station["geo:lat"];
                     const longitude = station["geo:long"];
 
-                    const x = 40 + (longitude - minLongitude) / (maxLongitude - minLongitude) * (canvas.width - 80);
+                    const routeWidth = 1000;
+                    const x = 40 + (longitude - minLongitude) / (maxLongitude - minLongitude) * (routeWidth - 80);
                     const y = 40 + (maxLatitude - latitude) / (maxLatitude - minLatitude) * (canvas.height - 80);
 
                     return {x, y};
@@ -260,7 +283,7 @@
                 let displayedNoteIndex = 0;
 
                 const drawClock = () => {
-                    const hour = Math.floor(simulationTime / 60);
+                    const hour = Math.floor(simulationTime / 60) % 24;
                     const minute = Math.floor(simulationTime % 60);
 
                     const timeText =
@@ -271,7 +294,7 @@
 
                     ctx.fillStyle = "#ffffff";
                     ctx.font = "bold 28px sans-serif";
-                    ctx.fillText(timeText, 40, 50);
+                    ctx.fillText(timeText, 40, 210);
 
                     ctx.restore();
                 };
@@ -290,7 +313,7 @@
 
                     legendItems.forEach((item, index) => {
                         const x = 40;
-                        const y = 85 + index * 28;
+                        const y = 255 + index * 28;
 
                         // 色付きの丸
                         ctx.fillStyle = item.color;
@@ -306,13 +329,183 @@
                     ctx.restore();
                 };
 
+                const drawAudioGuide = () => {
+                    // 音声再生中
+                    if (audioReady) {
+                        ctx.save();
+
+                        ctx.fillStyle = "#f59e0b";
+                        ctx.font = "bold 14px sans-serif";
+                        ctx.fillText(
+                            "♪ 音声再生中（クリックで停止）",
+                            390, 45
+                        );
+
+                        ctx.restore();
+                        return;
+                    }
+
+                    // 音声停止中
+                    ctx.save();
+
+                    const x = 370;
+                    const y = 25;
+                    const width = 390;
+                    const height = 110;
+
+                    // 背景パネル
+                    ctx.fillStyle = "#08182a";
+                    ctx.strokeStyle = "#38bdf8";
+                    ctx.lineWidth = 2;
+                    ctx.shadowColor = "#38bdf8";
+                    ctx.shadowBlur = 15;
+
+                    ctx.beginPath();
+                    ctx.roundRect(x, y, width, height, 12);
+                    ctx.fill();
+                    ctx.stroke();
+
+                    ctx.shadowBlur = 0;
+
+                    // 水色のボタン
+                    ctx.fillStyle = "#38bdf8";
+                    ctx.beginPath();
+                    ctx.roundRect(x + 20, y + 17, width - 40, 48, 8);
+                    ctx.fill();
+
+                    // ボタンの文字
+                    ctx.fillStyle = "#08182a";
+                    ctx.font = "bold 19px sans-serif";
+                    ctx.textAlign = "center";
+
+                    ctx.fillText(
+                        "▶ クリックして音声を開始",
+                        x + width / 2,
+                        y + 49
+                    );
+
+                    // 説明文
+                    ctx.fillStyle = "#cbd5e1";
+                    ctx.font = "13px sans-serif";
+
+                    ctx.fillText(
+                        "列車の到着に合わせてメロディが流れます",
+                        x + width / 2,
+                        y + 90
+                    );
+
+                    ctx.restore();
+                };
+
+                const drawTitle = () => {
+                    ctx.save();
+
+                    // 小さな見出し
+                    ctx.fillStyle = "#7dd3fc";
+                    ctx.font = "bold 13px sans-serif";
+                    ctx.fillText("DIGITAL RAILWAY ART", 40, 45);
+
+                    // 作品タイトル
+                    ctx.fillStyle = "#ffffff";
+                    ctx.font = "bold 42px cursive";
+                    ctx.fillText("City Pulse", 40, 90);
+
+                    // サブタイトル
+                    ctx.fillStyle = "#94a3b8";
+                    ctx.font = "14px sans-serif";
+                    ctx.fillText("TX × DATA × SOUND", 42, 120);
+
+                    // 装飾ライン
+                    ctx.strokeStyle = "#38bdf8";
+                    ctx.lineWidth = 2;
+
+                    ctx.beginPath();
+                    ctx.moveTo(40, 140);
+                    ctx.lineTo(285, 140);
+                    ctx.stroke();
+
+                    ctx.restore();
+                };
+
+                const drawHangingDecor = () => {
+                    // NOW PLAYINGの位置に合わせる
+                    const panelWidth = 300;
+                    const panelX = canvas.width - panelWidth - 20;
+                    const y1 = 320;
+                    const y2 = 440;
+
+                    // 2本の支柱の位置
+                    const leftX = panelX + 38;
+                    const rightX = panelX + panelWidth - 38;
+
+                    ctx.save();
+
+                    // ===== 天井の金属バー =====
+                    const beamGradient = ctx.createLinearGradient(0, 6, 0, 20);
+                    beamGradient.addColorStop(0, "#64748b");
+                    beamGradient.addColorStop(0.5, "#cbd5e1");
+                    beamGradient.addColorStop(1, "#334155");
+
+                    ctx.fillStyle = beamGradient;
+                    ctx.fillRect(leftX - 42, 8, rightX - leftX + 84, 12);
+
+                    // ===== 吊り下げ支柱 =====
+                    const rodGradient = ctx.createLinearGradient(leftX - 4, 0, leftX + 4, 0);
+                    rodGradient.addColorStop(0, "#475569");
+                    rodGradient.addColorStop(0.5, "#e2e8f0");
+                    rodGradient.addColorStop(1, "#64748b");
+
+                    ctx.strokeStyle = rodGradient;
+                    ctx.lineWidth = 5;
+
+                    ctx.beginPath();
+
+                    // 天井からNOW PLAYINGへ
+                    ctx.moveTo(leftX, 20);
+                    ctx.lineTo(leftX, y1);
+
+                    ctx.moveTo(rightX, 20);
+                    ctx.lineTo(rightX, y1);
+
+                    // NOW PLAYINGからTRAIN ACTIVITYへ
+                    ctx.moveTo(leftX, y1 + 110);
+                    ctx.lineTo(leftX, y2);
+
+                    ctx.moveTo(rightX, y1 + 110);
+                    ctx.lineTo(rightX, y2);
+
+                    ctx.stroke();
+
+                    // ===== 固定金具 =====
+                    [leftX, rightX].forEach(rodX => {
+                        [y1, y2].forEach(panelY => {
+                            // 金属プレート
+                            ctx.fillStyle = "#94a3b8";
+                            ctx.strokeStyle = "#475569";
+                            ctx.lineWidth = 1;
+
+                            ctx.fillRect(rodX - 9, panelY - 9, 18, 11);
+                            ctx.strokeRect(rodX - 9, panelY - 9, 18, 11);
+
+                            // ネジ
+                            ctx.fillStyle = "#334155";
+                            ctx.beginPath();
+                            ctx.arc(rodX - 5, panelY - 5, 1.5, 0, Math.PI * 2);
+                            ctx.arc(rodX + 5, panelY - 5, 1.5, 0, Math.PI * 2);
+                            ctx.fill();
+                        });
+                    });
+
+                    ctx.restore();
+                };
+
                 
                 const drawDashboard = (activeTrainCount) => {
                     const width = 300;
                     const x = canvas.width - width - 20;
 
-                    const y1 = 320;
-                    const y2 = 440;
+                    const y1 = 280;
+                    const y2 = 400;
 
                     ctx.save();
 
@@ -384,60 +577,123 @@
                         ctx.font = "14px sans-serif";
                         ctx.fillText("音声待機中", x + 18, y1 + 60);
                     }
-
+               
                     // ===== TRAIN ACTIVITY =====
-                    drawPanel(y2, 150);
 
+                    // 4列にするため横幅を広げる
+                    const boardWidth = 450;
+                    const boardX = canvas.width - boardWidth - 20;
+
+                    // 背景
+                    ctx.fillStyle = "#101010";
+                    ctx.strokeStyle = "#38bdf8";
+                    ctx.lineWidth = 1.2;
+
+                    ctx.beginPath();
+                    ctx.roundRect(boardX, y2, boardWidth, 150, 12);
+                    ctx.fill();
+                    ctx.stroke();
+
+                    // タイトル
                     ctx.fillStyle = "#7dd3fc";
                     ctx.font = "bold 14px sans-serif";
-                    ctx.fillText("TRAIN ACTIVITY", x + 18, y2 + 28);
+                    ctx.textAlign = "left";
+                    ctx.fillText("TRAIN ACTIVITY", boardX + 14, y2 + 23);
 
                     // 運行中の列車数
                     ctx.fillStyle = "#ffffff";
-                    ctx.font = "15px sans-serif";
-                    ctx.fillText("運行中の列車", x + 18, y2 + 60);
-
-                    ctx.font = "bold 23px sans-serif";
+                    ctx.font = "bold 15px sans-serif";
                     ctx.textAlign = "right";
                     ctx.fillText(
-                        `${activeTrainCount} 本`,
-                        x + width - 18,
-                        y2 + 60
+                        `${activeTrainCount} 本 運行中`,
+                        boardX + boardWidth - 14,
+                        y2 + 23
                     );
-
                     ctx.textAlign = "left";
 
-                    // 区切り線
-                    ctx.strokeStyle = "#334155";
-                    ctx.lineWidth = 1;
+                    // ピンクの区切り線
+                    ctx.strokeStyle = "#ec4899";
+                    ctx.lineWidth = 1.5;
                     ctx.beginPath();
-                    ctx.moveTo(x + 18, y2 + 75);
-                    ctx.lineTo(x + width - 18, y2 + 75);
+                    ctx.moveTo(boardX + 10, y2 + 32);
+                    ctx.lineTo(boardX + boardWidth - 10, y2 + 32);
                     ctx.stroke();
 
-                    // 直近の到着履歴
+                    // 4列の見出し
                     ctx.fillStyle = "#94a3b8";
                     ctx.font = "11px sans-serif";
-                    ctx.fillText("RECENT ARRIVALS", x + 18, y2 + 90);
 
+                    ctx.fillText("時刻", boardX + 14, y2 + 47);
+                    ctx.fillText("種別", boardX + 96, y2 + 47);
+                    ctx.fillText("行先", boardX + 195, y2 + 47);
+                    ctx.fillText("現在駅", boardX + 310, y2 + 47);
+
+                    // 種別ごとの色
+                    const typeStyles = {
+                        "普通": { bg: "#e5e7eb", text: "#111111" },
+                        "区間快速": { bg: "#2563eb", text: "#ffffff" },
+                        "快速": { bg: "#ef4444", text: "#ffffff" },
+                        "通勤快速": { bg: "#f59e0b", text: "#111111" }
+                    };
+
+                    // 直近3件を表示
                     recentArrivals.forEach((arrival, index) => {
-                        const rowY = y2 + 108 + index * 17;
+                        const rowY = y2 + 55 + index * 29;
 
-                        // 種別カラー
-                        ctx.fillStyle = arrival.color;
+                        // 行の区切り線
+                        ctx.strokeStyle = "#ec4899";
+                        ctx.lineWidth = 1;
                         ctx.beginPath();
-                        ctx.arc(x + 22, rowY - 4, 4, 0, Math.PI * 2);
-                        ctx.fill();
+                        ctx.moveTo(boardX + 10, rowY);
+                        ctx.lineTo(boardX + boardWidth - 10, rowY);
+                        ctx.stroke();
 
-                        // 到着情報
+                        // 時刻
                         ctx.fillStyle = "#ffffff";
-                        ctx.font = "11px sans-serif";
+                        ctx.font = "bold 16px sans-serif";
+                        ctx.fillText(arrival.time, boardX + 14, rowY + 20);
 
-                        const text =
-                            `${arrival.time}  ${arrival.station}  ${arrival.type}`;
+                        // 列車種別
+                        const style = typeStyles[arrival.type] ?? {
+                            bg: "#64748b",
+                            text: "#ffffff"
+                        };
 
-                        ctx.fillText(text, x + 34, rowY, width - 50);
+                        ctx.fillStyle = style.bg;
+                        ctx.fillRect(boardX + 83, rowY + 4, 92, 22);
+
+                        ctx.fillStyle = style.text;
+                        ctx.font = "bold 13px sans-serif";
+                        ctx.textAlign = "center";
+                        ctx.fillText(arrival.type, boardX + 129, rowY + 20);
+
+                        ctx.textAlign = "left";
+
+                        // 行先
+                        ctx.fillStyle = "#ffffff";
+                        ctx.font = "bold 13px sans-serif";
+                        ctx.fillText(
+                            arrival.destination,
+                            boardX + 194,
+                            rowY + 20,
+                            104
+                        );
+
+                        // 現在駅
+                        ctx.fillText(
+                            arrival.station,
+                            boardX + 310,
+                            rowY + 20,
+                            125
+                        );
                     });
+
+                    // 最下部の区切り線
+                    ctx.strokeStyle = "#ec4899";
+                    ctx.beginPath();
+                    ctx.moveTo(boardX + 10, y2 + 142);
+                    ctx.lineTo(boardX + boardWidth - 10, y2 + 142);
+                    ctx.stroke();
 
                     ctx.restore();
                 };
@@ -519,6 +775,37 @@
                 let lastScheduledNoteTime = 0;
                 let nextMelodyStartTime = 0;
 
+
+                
+                document.addEventListener("click", async () => {
+                    if (audioReady) {
+                        // ===== 音声停止 =====
+                        audioReady = false;
+
+                        // 再生中・予約済みの音を破棄
+                        synth.dispose();
+                        synth = createSynth();
+
+                        // 音声予約をリセット
+                        lastScheduledNoteTime = 0;
+                        nextMelodyStartTime = 0;
+
+                        // メロディの状態をリセット
+                        currentMelodyIndex = 1;
+                        melodyIndex = 0;
+                        displayedMelodyIndex = null;
+                        displayedNoteIndex = 0;
+
+                        console.log("音声停止");
+                    } else {
+                        // ===== 音声開始 =====
+                        await Tone.start();
+                        audioReady = true;
+
+                        console.log("音声開始");
+                    }
+                });
+
                 // 音と音の最低間隔
                 const noteInterval = 0.18;
 
@@ -567,8 +854,7 @@
                             playTime + melodySwitchGap;
                     }
                 };
-
-                
+             
                 const checkTrainArrivals = (previousSimulationTime, timestamp) => {
                     const soundEventMinutes = new Set();
                     scheduledTrains.forEach(train => {
@@ -630,11 +916,19 @@
                                     typeName = "通勤快速";
                                 }
 
+                                // 行先の駅IDから駅名を取得
+                                const destinationId = train["odpt:destinationStation"]?.[0];
+
+                                const destinationStation = stations.find(
+                                    s => s["owl:sameAs"] === destinationId
+                                );
+
                                 // 到着履歴
                                 recentArrivals.push({
                                     time: eventTime,
-                                    station: station["dc:title"],
                                     type: typeName,
+                                    destination: destinationStation?.["dc:title"] ?? "不明",
+                                    station: station["dc:title"],
                                     color: color
                                 });
 
@@ -663,6 +957,19 @@
 
 
                 const drawRoute = () =>{
+
+                const labelOffsets = {
+                    "秋葉原": [-10, 25],
+                    "新御徒町": [-30, -15],
+                    "浅草": [10, 18],   
+                    "南千住": [-40, -10],
+                    "北千住": [10, 5],
+                    "青井": [8, 18],
+                    "六町": [-10, -12],
+                    "研究学園": [8, 20],
+                    "つくば": [15, 8]
+                };
+
                     //路線の描画
                     ctx.strokeStyle = "#38bdf8";
                     ctx.lineWidth = 2;
@@ -685,10 +992,17 @@
                     ctx.beginPath();
                     ctx.arc(x, y, 5, 0, Math.PI * 2);
                     ctx.fill();
-
+    
                     ctx.fillStyle = "white";
                     ctx.font = "12px sans-serif";
-                    ctx.fillText(station["dc:title"], x+6, y+8);
+
+                    const offset = labelOffsets[station["dc:title"]] ?? [6, 8];
+
+                    ctx.fillText(
+                        station["dc:title"],
+                        x + offset[0],
+                        y + offset[1]
+                    );
                 });
 
                 };
@@ -739,8 +1053,11 @@
                     return activeTrainCount;
                 };
 
+            
+        
             const animate = (timestamp) => {
-                const previousSimulationTime = simulationTime;
+                let previousSimulationTime = simulationTime;
+
                 if (previousTime !== null) {
                     const deltaTime = timestamp - previousTime;
                     simulationTime += deltaTime * simulationSpeed / 1000;
@@ -748,12 +1065,51 @@
 
                 previousTime = timestamp;
 
-                // 列車の到着を判定
+                // ===== 終電後の強制リセット =====
+                if (simulationTime >= simulationEnd) {
+
+                    // 始発時刻に戻す
+                    simulationTime = simulationStart;
+                    previousSimulationTime = simulationStart - 0.001;
+
+                    // 到着イベントをリセット
+                    playedArrivals.clear();
+
+                    // 発光エフェクト・履歴を削除
+                    arrivalEffects.length = 0;
+                    recentArrivals.length = 0;
+
+                    // メロディを初期状態に戻す
+                    currentMelodyIndex = 1;
+                    melodyIndex = 0;
+                    displayedMelodyIndex = null;
+                    displayedNoteIndex = 0;
+         
+                    // 古いシンセサイザーを完全に破棄
+                    synth.dispose();
+
+                    // 新しいシンセサイザーを作成
+                    synth = createSynth();
+
+                    // 音声の予約時刻をリセット
+                    lastScheduledNoteTime = 0;
+                    nextMelodyStartTime = 0;
+
+                    // Canvasの残像を完全に消す
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                }
+
+                // 新しい周回の到着イベントも正しく判定
                 checkTrainArrivals(previousSimulationTime, timestamp);
+
+                // ↓ この下の既存の背景・路線・パネル描画は残す
 
                 // 背景
                 ctx.fillStyle = "rgba(5, 5, 5, 0.2)";
                 ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                // 吊り下げ装飾
+                drawHangingDecor();
 
                 // 路線
                 drawRoute();
@@ -765,7 +1121,9 @@
                 const activeTrainCount = drawScheduledTrains();
                 drawClock();
                 drawLegend();
+                drawTitle();
                 drawDashboard(activeTrainCount);
+                drawAudioGuide();
 
                 requestAnimationFrame(animate);
             };
