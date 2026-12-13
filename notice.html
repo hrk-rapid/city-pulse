@@ -1,0 +1,99 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>データ利用に関する注意事項 | City Pulse</title>
+
+    <style>
+        body {
+            background: #050505;
+            color: #e5e7eb;
+            font-family: sans-serif;
+            line-height: 1.9;
+            margin: 0;
+            padding: 40px 24px;
+        }
+
+        main {
+            max-width: 750px;
+            margin: 0 auto;
+        }
+
+        h1 {
+            color: #7dd3fc;
+            font-size: 26px;
+            border-bottom: 2px solid #38bdf8;
+            padding-bottom: 15px;
+        }
+
+        p {
+            margin: 24px 0;
+        }
+
+        a {
+            color: #7dd3fc;
+        }
+
+        .back-link {
+            display: inline-block;
+            margin-top: 25px;
+            padding: 10px 18px;
+            color: #38bdf8;
+            border: 1px solid #38bdf8;
+            border-radius: 8px;
+            text-decoration: none;
+            transition: 0.2s;
+        }
+
+        .back-link:hover {
+            background: #38bdf8;
+            color: #08182a;
+        }
+
+    </style>
+</head>
+
+<body>
+    <main>
+        <h1>データ利用に関する注意事項</h1>
+
+        <p>
+            本作品「City Pulse」は、公共交通オープンデータセンターが
+            提供する首都圏新都市鉄道（つくばエクスプレス）の
+            データを使用しています。
+        </p>
+
+        <p>
+            使用している公共交通データの正確性・完全性は保証されません。
+            また、本作品は鉄道事業者が公式に提供するサービスではありません。
+        </p>
+
+        <p>
+            本作品の内容や動作について、鉄道事業者への
+            直接のお問い合わせはご遠慮ください。
+        </p>
+
+        <p>
+            お問い合わせ先：s2410697[at]u.tsukuba.ac.jp   
+        </p>
+
+        <p>
+            データ提供元：
+            <a href="https://www.odpt.org/" target="_blank" rel="noopener noreferrer">
+                公共交通オープンデータセンター
+            </a>
+        </p>
+        <a href="./stations-test.html" class="back-link"
+        onclick="
+            if (window.parent !== window) {
+                event.preventDefault();
+                window.parent.document.getElementById('noticeDialog').close();
+            }
+        ">
+            ← City Pulseに戻る
+        </a>
+    </main>
+</body>
+</html>

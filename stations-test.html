@@ -7,22 +7,89 @@
             body{
                 margin: 0;
                 background: #050505;
+                padding-top: 40px;
+                box-sizing: border-box;
             }
             canvas {
                 display: block;
                 background: #050505;
 
-                max-width: 100vw;
-                max-height: 100vh;
-
-                width: auto;
+                width: 100vw;
                 height: auto;
+                max-width: none;
+                max-height: none;
+            }
+            #noticeLink {
+                position: fixed;
+                bottom: 15px;
+                right: 20px;
+                color: #7dd3fc;
+                font-size: 12px;
+                text-decoration: underline;
+                z-index: 10;
+            }
+
+            #noticeDialog {
+                width: min(750px, 85vw);
+                height: min(500px, 75vh);
+                padding: 0;
+                background: #050505;
+                color: #e5e7eb;
+                border: 1px solid #38bdf8;
+                border-radius: 12px;
+                box-shadow: 0 0 30px rgba(56, 189, 248, 0.3);
+                overflow: hidden;
+            }
+
+            #noticeDialog::backdrop {
+                background: rgba(0, 0, 0, 0.75);
+            }
+
+            .notice-header {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                padding: 12px 20px;
+                background: #08182a;
+                color: #7dd3fc;
+                font-weight: bold;
+            }
+
+            .notice-header button {
+                background: transparent;
+                border: none;
+                color: #ffffff;
+                font-size: 26px;
+                cursor: pointer;
+            }
+
+            #noticeDialog iframe {
+                width: 100%;
+                height: calc(100% - 52px);
+                border: none;
             }
         </style>
         <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
     </head>
     <body>
         <canvas id="mainCanvas" width="1250" height="600"></canvas>
+
+        
+        <a href="./notice.html" id="noticeLink"
+        onclick="event.preventDefault(); event.stopPropagation(); document.getElementById('noticeDialog').showModal();">
+            利用上の注意
+        </a>  
+
+        <dialog id="noticeDialog" onclick="event.stopPropagation()">
+            <div class="notice-header">
+                <span>データ利用に関する注意事項</span>
+                <button onclick="document.getElementById('noticeDialog').close()">
+                    ×
+                </button>
+            </div>
+
+            <iframe src="./notice.html" title="データ利用に関する注意事項"></iframe>
+        </dialog>
 
         <script>
             const canvas = document.getElementById("mainCanvas");
@@ -275,7 +342,7 @@
                 const melodies = [melody1, melody2];
 
                 // 現在使用しているメロディ（0: 1番線、1: 2番線）
-                let currentMelodyIndex = 1;
+                let currentMelodyIndex = 0;
 
                 // メロディ内の次に鳴らす音
                 let melodyIndex = 0;
@@ -397,6 +464,22 @@
                     ctx.restore();
                 };
 
+                const drawDataSource = () => {
+                    ctx.save();
+
+                    ctx.fillStyle = "rgba(255, 255, 255, 0.55)";
+                    ctx.font = "12px sans-serif";
+                    ctx.textAlign = "center";
+
+                    ctx.fillText(
+                        "Data: 公共交通オープンデータセンター / 首都圏新都市鉄道（つくばエクスプレス）",
+                        canvas.width / 2,
+                        canvas.height - 15
+                    );
+
+                    ctx.restore();
+                };
+
                 const drawTitle = () => {
                     ctx.save();
 
@@ -447,7 +530,7 @@
                     beamGradient.addColorStop(1, "#334155");
 
                     ctx.fillStyle = beamGradient;
-                    ctx.fillRect(leftX - 42, 8, rightX - leftX + 84, 12);
+                    ctx.fillRect(leftX - 42, 8, canvas.width - (leftX - 42) + 50, 12);
 
                     // ===== 吊り下げ支柱 =====
                     const rodGradient = ctx.createLinearGradient(leftX - 4, 0, leftX + 4, 0);
@@ -542,7 +625,7 @@
                         ctx.fillStyle = "#ffffff";
                         ctx.font = "16px sans-serif";
                         ctx.fillText(
-                            `${number}番線メロディ`,
+                            `${number}番線発車メロディ`,
                             x + 18,
                             y1 + 60
                         );
@@ -1124,6 +1207,7 @@
                 drawTitle();
                 drawDashboard(activeTrainCount);
                 drawAudioGuide();
+                drawDataSource();
 
                 requestAnimationFrame(animate);
             };
